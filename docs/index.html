@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="description" content="Play the Airship Dock Master web demo. Sort cargo, manage the sky dock, and launch the fleet.">
+  <meta property="og:title" content="Airship Dock Master Web Demo">
+  <meta property="og:description" content="Sort the cargo. Launch the fleet. Keep the sky docks moving.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="web_shell_bg.jpg">
+  <title>Airship Dock Master | Airship Dock Works</title>
+  <link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+
+
+  <style>
+    :root {
+      --brass-light: #f0d28a;
+      --cream: #f2dfb2;
+
+      /*
+        Browser zoom 100% target:
+        This reproduces the previous 1152x648 shell viewed at browser zoom 90%.
+        1280x720 * 0.81 = 1036.8x583.2.
+      */
+      --game-internal-width: 1280px;
+      --game-internal-height: 720px;
+      --display-scale: 0.81;
+--game-width: calc((var(--game-internal-width) - 12px) * var(--display-scale));
+      --game-height: calc(var(--game-internal-height) * var(--display-scale));
+
+      --title-top: 10px;
+      --frame-top-space: 64px;
+      --frame-bottom-space: 78px;
+      --footer-bottom: 34px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      min-height: 100%;
+      background: #070503;
+      color: var(--cream);
+      font-family: Georgia, "Times New Roman", serif;
+      overflow: hidden;
+    }
+
+    body {
+      position: relative;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      background:
+        radial-gradient(circle at 50% 38%, rgba(255, 221, 145, 0.18), transparent 34%),
+        linear-gradient(180deg, rgba(9, 20, 31, 0.26), rgba(12, 7, 3, 0.86)),
+        url("web_shell_bg.jpg") center / cover no-repeat;
+      filter: saturate(1.08) contrast(1.06);
+    }
+
+    body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 12% 18%, rgba(201, 154, 69, 0.18), transparent 20%),
+        radial-gradient(circle at 86% 78%, rgba(201, 154, 69, 0.16), transparent 22%),
+        linear-gradient(90deg, rgba(0,0,0,0.54), transparent 27%, transparent 73%, rgba(0,0,0,0.54)),
+        radial-gradient(circle at 50% 50%, transparent 48%, rgba(0,0,0,0.55) 100%);
+    }
+
+    .decor-pipe {
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      width: 74px;
+      z-index: 2;
+      opacity: 0.36;
+      pointer-events: none;
+      background:
+        linear-gradient(90deg, rgba(31,18,10,0.95), rgba(96,56,20,0.52), rgba(12,7,4,0.9)),
+        repeating-linear-gradient(180deg, transparent 0 86px, rgba(240, 190, 95, 0.24) 86px 92px);
+      border-inline: 1px solid rgba(240, 210, 138, 0.20);
+      box-shadow: inset 0 0 28px rgba(0,0,0,0.9);
+    }
+
+    .decor-pipe.left { left: 0; }
+    .decor-pipe.right { right: 0; transform: scaleX(-1); }
+
+    .page-title {
+      position: fixed;
+      top: var(--title-top);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 5;
+      width: min(var(--game-width), calc(100vw - 64px));
+      text-align: center;
+      letter-spacing: 0.13em;
+      text-transform: uppercase;
+      color: var(--brass-light);
+      text-shadow:
+        0 2px 0 #3b220f,
+        0 0 18px rgba(240, 210, 138, 0.44);
+      font-size: 27px;
+      line-height: 1.1;
+      font-weight: 700;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    .page-title small {
+      display: block;
+      margin-top: 7px;
+      font-size: 11px;
+      color: #d0b06a;
+      letter-spacing: 0.28em;
+      opacity: 0.88;
+    }
+
+    .page {
+      width: 100vw;
+      height: 100dvh;
+      display: grid;
+      place-items: center;
+      padding: var(--frame-top-space) 24px var(--frame-bottom-space);
+      position: relative;
+      z-index: 3;
+      overflow: hidden;
+    }
+
+    .dock-page {
+      width: var(--game-width);
+      max-width: calc(100vw - 64px);
+      display: grid;
+    }
+
+    .game-frame {
+      position: relative;
+      width: var(--game-width);
+      height: var(--game-height);
+      max-width: calc(100vw - 64px);
+      aspect-ratio: 16 / 9;
+      background: #000;
+      overflow: hidden;
+      border-radius: 18px;
+      border: 3px solid #3f2712;
+      box-shadow:
+        0 0 0 2px rgba(240, 210, 138, 0.55),
+        0 0 0 8px rgba(45, 25, 10, 0.88),
+        0 24px 70px rgba(0, 0, 0, 0.78),
+        inset 0 0 32px rgba(240, 180, 72, 0.18);
+    }
+
+    .game-frame::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      pointer-events: none;
+      border-radius: 14px;
+      box-shadow:
+        inset 0 0 0 2px rgba(255, 224, 154, 0.18),
+        inset 0 0 42px rgba(0, 0, 0, 0.32);
+    }
+
+    .corner {
+      position: absolute;
+      z-index: 4;
+      width: 72px;
+      height: 72px;
+      pointer-events: none;
+      opacity: 0.96;
+    }
+
+.corner {
+  display: none;
+}
+
+    .corner::before,
+    .corner::after {
+      content: "";
+      position: absolute;
+      background: linear-gradient(135deg, #f0d28a, #8a5d23 55%, #2b180a);
+      box-shadow: 0 0 12px rgba(240, 210, 138, 0.35);
+    }
+
+    .corner::before { width: 72px; height: 10px; }
+    .corner::after { width: 10px; height: 72px; }
+
+    .corner.tl { top: 8px; left: 8px; }
+    .corner.tr { top: 8px; right: 8px; transform: scaleX(-1); }
+    .corner.bl { bottom: 8px; left: 8px; transform: scaleY(-1); }
+    .corner.br { bottom: 8px; right: 8px; transform: scale(-1); }
+
+    /*
+      Attribute width/height keep the drawing buffer at 1280x720.
+      CSS width/height display the game at 81% for browser zoom 100%.
+    */
+    #canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      background: #000;
+      outline: none;
+      border: 0;
+      margin: 0;
+      padding: 0;
+    }
+
+    .loading-panel {
+      position: absolute;
+      inset: 0;
+      z-index: 6;
+      display: grid;
+      place-items: center;
+      background:
+        radial-gradient(circle at 50% 45%, rgba(69, 43, 18, 0.62), rgba(5, 3, 2, 0.92)),
+        rgba(0,0,0,0.72);
+      transition: opacity 0.35s ease, visibility 0.35s ease;
+    }
+
+    .loading-panel.hidden {
+      opacity: 0;
+      visibility: hidden;
+    }
+
+    .loading-card {
+      width: min(440px, 78%);
+      padding: 24px 28px;
+      text-align: center;
+      border-radius: 16px;
+      background:
+        linear-gradient(180deg, rgba(62, 36, 17, 0.94), rgba(20, 11, 6, 0.96));
+      border: 2px solid rgba(240, 210, 138, 0.54);
+      box-shadow: 0 18px 50px rgba(0,0,0,0.58);
+    }
+
+    .loading-card h1 {
+      margin: 0 0 10px;
+      font-size: 22px;
+      color: var(--brass-light);
+      letter-spacing: 0.08em;
+    }
+
+    .loading-card p {
+      margin: 0 0 16px;
+      color: #d2b77e;
+      font-size: 14px;
+    }
+
+    .bar {
+      height: 12px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: rgba(0, 0, 0, 0.38);
+      border: 1px solid rgba(240, 210, 138, 0.32);
+    }
+
+    .bar span {
+      display: block;
+      height: 100%;
+      width: 8%;
+      background: linear-gradient(90deg, #8a5d23, #f0d28a, #d08a2c);
+      box-shadow: 0 0 16px rgba(240, 210, 138, 0.58);
+      transition: width 0.18s ease;
+    }
+
+    /*
+      Fixed outside the game frame.
+      It stays visible at browser zoom 100%.
+    */
+    .underbar {
+      position: fixed;
+      left: 50%;
+      bottom: var(--footer-bottom);
+      transform: translateX(-50%);
+      z-index: 5;
+      width: min(var(--game-width), calc(100vw - 420px));
+      display: flex;
+      justify-content: space-between;
+      gap: 24px;
+      align-items: center;
+      color: rgba(242, 223, 178, 0.70);
+      font-size: 11px;
+      line-height: 1.2;
+      text-shadow: 0 2px 6px #000;
+      pointer-events: none;
+    }
+
+    .underbar strong {
+      color: var(--brass-light);
+      letter-spacing: 0.06em;
+    }
+
+    .underbar .note {
+      opacity: 0.72;
+      text-align: right;
+    }
+
+    .works-links {
+      position: fixed;
+      right: 10px;
+      bottom: 10px;
+      z-index: 6;
+      padding: 8px 10px;
+      min-width: 150px;
+      border-radius: 12px;
+      background:
+        linear-gradient(180deg, rgba(45, 25, 10, 0.92), rgba(13, 8, 5, 0.92));
+      border: 1px solid rgba(240, 210, 138, 0.36);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.52);
+    }
+
+    .works-links .label {
+      margin-bottom: 6px;
+      font-size: 10px;
+      color: #d8b15a;
+      letter-spacing: 0.10em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .works-links a {
+      display: inline-block;
+      margin-right: 8px;
+      color: #f2dfb2;
+      text-decoration: none;
+      font-size: 11px;
+      line-height: 1.2;
+      border-bottom: 1px solid rgba(240, 210, 138, 0.35);
+    }
+
+    .works-links a:hover {
+      color: #ffffff;
+      border-bottom-color: #ffffff;
+    }
+
+    @media (max-width: 1120px), (max-height: 700px) {
+      :root {
+        --display-scale: min(calc((100vw - 48px) / 1280), calc((100dvh - 116px) / 720));
+        --frame-top-space: 54px;
+        --frame-bottom-space: 44px;
+        --footer-bottom: 20px;
+      }
+
+      .page-title {
+        top: 9px;
+        font-size: 20px;
+      }
+
+      .page-title small {
+        margin-top: 4px;
+        font-size: 9px;
+      }
+
+      .underbar,
+      .works-links {
+        display: none;
+      }
+
+      .decor-pipe {
+        opacity: 0.14;
+        width: 36px;
+      }
+
+      .corner {
+        display: none;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="decor-pipe left"></div>
+  <div class="decor-pipe right"></div>
+
+  <header class="page-title">
+    Airship Dock Master
+    <small>Skyport Edition Beta</small>
+  </header>
+
+  <main class="page">
+    <section class="dock-page">
+      <section class="game-frame" aria-label="Airship Dock Master game frame">
+        <div class="corner tl"></div>
+        <div class="corner tr"></div>
+        <div class="corner bl"></div>
+        <div class="corner br"></div>
+
+        <div id="loading-panel" class="loading-panel">
+          <div class="loading-card">
+            <h1>Preparing the Sky Dock...</h1>
+            <p id="loading-text">Loading cargo manifest</p>
+            <div class="bar"><span id="loading-bar"></span></div>
+          </div>
+        </div>
+
+        <canvas id="canvas" width="1280" height="720" tabindex="0">
+          Your browser does not support HTML5 canvas.
+        </canvas>
+      </section>
+    </section>
+  </main>
+
+  <footer class="underbar">
+    <span class="tip"><strong>Tip:</strong> Sort the cargo. Launch the fleet.</span>
+    <span class="note">Best played on desktop browser.</span>
+  </footer>
+
+  <aside class="works-links">
+    <div class="label">Airship Dock Works</div>
+    <a href="https://github.com/airshipdockworks" target="_blank">GitHub</a>
+    <a href="https://x.com/AirDockWorks" target="_blank">X</a>
+  </aside>
+
+  <script src="index.js"></script>
+  <script>
+    const canvas = document.getElementById("canvas");
+    const loadingPanel = document.getElementById("loading-panel");
+    const loadingText = document.getElementById("loading-text");
+    const loadingBar = document.getElementById("loading-bar");
+
+    /*
+      Godot draws at 1280x720.
+    */
+    const godotConfig = {"args":[],"canvasResizePolicy":1,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":77391528,"index.wasm":37685705},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+    godotConfig.canvasResizePolicy = 1;
+
+    const engine = new Engine(godotConfig);
+
+    function setProgress(current, total) {
+      if (!total || total <= 0) {
+        loadingText.textContent = "Loading sky engines...";
+        loadingBar.style.width = "35%";
+        return;
+      }
+
+      const percent = Math.max(5, Math.min(100, Math.round((current / total) * 100)));
+      loadingText.textContent = `Loading ${percent}%`;
+      loadingBar.style.width = `${percent}%`;
+    }
+
+    engine.startGame({
+      canvas: canvas,
+      onProgress: setProgress,
+      onPrint: function (text) {
+        console.log(text);
+      },
+      onPrintError: function (text) {
+        console.warn(text);
+      }
+    }).then(function () {
+      loadingBar.style.width = "100%";
+      loadingText.textContent = "Dock ready";
+      setTimeout(function () {
+        loadingPanel.classList.add("hidden");
+      }, 350);
+    }).catch(function (err) {
+      console.error(err);
+      loadingText.textContent = "Failed to launch. Please reload.";
+      loadingBar.style.width = "100%";
+    });
+  </script>
+</body>
+</html>
+
